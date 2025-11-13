@@ -4,12 +4,19 @@ import axiosInstance from './axiosConfig'
 const login = async (credentials) => {
   try {
     const response = await axiosInstance.post('/users/login', credentials);
-    const { token, user } = response.data;
     
-    if (token && user) {
-      localStorage.setItem('token', token);
-      localStorage.setItem('user', JSON.stringify(user));
-      return { token, user };
+    // Check for the correct response structure
+    if (response.data && response.data.success && response.data.data) {
+      const { token, user } = response.data.data;
+      
+      if (token && user) {
+        localStorage.setItem('token', token);
+        localStorage.setItem('user', JSON.stringify(user));
+        return { token, user };
+      } else {
+        console.error('Unexpected response structure:', response.data);
+        throw new Error('Invalid login response');
+      }
     } else {
       console.error('Unexpected response structure:', response.data);
       throw new Error('Invalid login response');

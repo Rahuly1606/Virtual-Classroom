@@ -1,12 +1,12 @@
 import React from 'react'
 import { NavLink } from 'react-router-dom'
-import { 
-  BiHome, 
-  BiBook, 
-  BiVideo, 
-  BiTask, 
-  BiCalendarCheck, 
-  BiUser 
+import {
+  BiHome,
+  BiBook,
+  BiVideo,
+  BiTask,
+  BiCalendarCheck,
+  BiUser
 } from 'react-icons/bi'
 import useAuth from '../../hooks/useAuth'
 
@@ -56,14 +56,14 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
     <>
       {/* Backdrop for mobile */}
       {isOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-20 bg-black bg-opacity-50 lg:hidden"
           onClick={toggleSidebar}
         ></div>
       )}
 
       {/* Sidebar */}
-      <aside 
+      <aside
         className={`
           fixed top-0 left-0 z-30 h-screen w-64 transform bg-white shadow-lg transition-transform duration-300 dark:bg-gray-800
           ${isOpen ? 'translate-x-0' : '-translate-x-full'}
@@ -103,10 +103,16 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
               <li key={item.path}>
                 <NavLink
                   to={item.path}
+                  onClick={() => {
+                    // Close sidebar on mobile when clicking a link
+                    if (window.innerWidth < 1024) {
+                      toggleSidebar()
+                    }
+                  }}
                   className={({ isActive }) => `
                     flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-colors
-                    ${isActive 
-                      ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/80 dark:text-primary-200' 
+                    ${isActive
+                      ? 'bg-primary-50 text-primary-700 dark:bg-primary-900/80 dark:text-primary-200'
                       : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-200 dark:hover:bg-gray-700/70 dark:hover:text-white'
                     }
                   `}
@@ -123,7 +129,8 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
         {/* Mobile close button */}
         <button
           onClick={toggleSidebar}
-          className="absolute top-3 right-3 rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-300"
+          className="absolute top-3 right-3 rounded-md p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-300 lg:hidden"
+          aria-label="Close sidebar"
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />

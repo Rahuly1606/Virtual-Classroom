@@ -1,19 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { 
-  BiEdit, 
-  BiTrash, 
-  BiPlus, 
-  BiVideo, 
-  BiTask, 
-  BiCalendarCheck, 
-  BiUserPlus, 
+import {
+  BiEdit,
+  BiTrash,
+  BiPlus,
+  BiVideo,
+  BiTask,
+  BiCalendarCheck,
+  BiUserPlus,
   BiArrowBack,
-  BiSearch
+  BiSearch,
+  BiLogOut
 } from 'react-icons/bi'
 import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import Spinner from '../../components/ui/Spinner'
+import ConfirmDialog from '../../components/ui/ConfirmDialog'
 import useAuth from '../../hooks/useAuth'
 import courseService from '../../services/courseService'
 import sessionService from '../../services/sessionService'
@@ -30,7 +32,10 @@ const CourseDetail = () => {
   const [sessions, setSessions] = useState([])
   const [assignments, setAssignments] = useState([])
   const [activeTab, setActiveTab] = useState('overview')
-  const [deleteConfirm, setDeleteConfirm] = useState(false)
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  const [showUnenrollDialog, setShowUnenrollDialog] = useState(false)
+  const [showRemoveStudentDialog, setShowRemoveStudentDialog] = useState(false)
+  const [studentToRemove, setStudentToRemove] = useState(null)
   const [showAddStudentModal, setShowAddStudentModal] = useState(false)
   const [studentSearchTerm, setStudentSearchTerm] = useState('')
   const [studentFilter, setStudentFilter] = useState('all')
@@ -48,15 +53,15 @@ const CourseDetail = () => {
     const fetchCourseData = async () => {
       try {
         setLoading(true)
-        
+
         // Fetch course details
         const courseData = await courseService.getCourseById(id)
         setCourse(courseData)
-        
+
         // Fetch course sessions
         const sessionsData = await sessionService.getSessionsByCourse(id)
         setSessions(sessionsData)
-        
+
         // Fetch course assignments
         const assignmentsData = await assignmentService.getAssignmentsByCourse(id)
         setAssignments(assignmentsData)
@@ -67,11 +72,11 @@ const CourseDetail = () => {
           const sections = [...new Set(courseData.students
             .map(student => student.section)
             .filter(Boolean))]
-          
+
           const years = [...new Set(courseData.students
             .map(student => student.year)
             .filter(Boolean))]
-          
+
           setSectionOptions(sections)
           setYearOptions(years)
           setFilteredStudents(courseData.students)
@@ -84,16 +89,16 @@ const CourseDetail = () => {
         setLoading(false)
       }
     }
-    
+
     fetchCourseData()
   }, [id, navigate])
-  
+
   // Filter students based on search term and filters
   useEffect(() => {
     if (!course?.students) return
 
     let filtered = [...course.students]
-    
+
     // Apply search filter
     if (studentSearchTerm) {
       const searchLower = studentSearchTerm.toLowerCase()
@@ -105,7 +110,7 @@ const CourseDetail = () => {
         )
       })
     }
-    
+
     // Apply section/year filter
     if (studentFilter !== 'all') {
       const [filterType, filterValue] = studentFilter.split(':')
@@ -115,7 +120,7 @@ const CourseDetail = () => {
         filtered = filtered.filter(student => student.year === filterValue)
       }
     }
-    
+
     setFilteredStudents(filtered)
   }, [course?.students, studentSearchTerm, studentFilter])
 
@@ -125,25 +130,25 @@ const CourseDetail = () => {
       const fetchAvailableStudents = async () => {
         try {
           setLoadingAvailableStudents(true)
-          
+
           // Fetch students who are not already enrolled in the course
           const response = await courseService.getAvailableStudents(id)
           setAvailableStudents(response)
-          
+
           // Extract unique sections and years for filtering
           const sections = [...new Set(response
             .map(student => student.section)
             .filter(Boolean))]
-          
+
           const years = [...new Set(response
             .map(student => student.year)
             .filter(Boolean))]
-          
+
           setSectionOptions(prevSections => {
             // Merge with existing options
             return [...new Set([...prevSections, ...sections])]
           })
-          
+
           setYearOptions(prevYears => {
             // Merge with existing options
             return [...new Set([...prevYears, ...years])]
@@ -155,7 +160,7 @@ const CourseDetail = () => {
           setLoadingAvailableStudents(false)
         }
       }
-      
+
       fetchAvailableStudents()
     }
   }, [id, showAddStudentModal])
@@ -163,9 +168,9 @@ const CourseDetail = () => {
   // Filter available students based on search term and filters
   const filteredAvailableStudents = useMemo(() => {
     if (!availableStudents.length) return []
-    
+
     let filtered = [...availableStudents]
-    
+
     // Apply search filter
     if (availableStudentSearchTerm) {
       const searchLower = availableStudentSearchTerm.toLowerCase()
@@ -177,7 +182,7 @@ const CourseDetail = () => {
         )
       })
     }
-    
+
     // Apply section/year filter
     if (availableStudentFilter !== 'all') {
       const [filterType, filterValue] = availableStudentFilter.split(':')
@@ -187,7 +192,7 @@ const CourseDetail = () => {
         filtered = filtered.filter(student => student.year === filterValue)
       }
     }
-    
+
     return filtered
   }, [availableStudents, availableStudentSearchTerm, availableStudentFilter])
 
@@ -195,10 +200,10 @@ const CourseDetail = () => {
   const handleAddStudent = async (studentId) => {
     try {
       await courseService.addStudentToCourse(id, studentId)
-      
+
       // Remove from available students list
       setAvailableStudents(prev => prev.filter(s => s._id !== studentId))
-      
+
       // Add to enrolled students list
       const addedStudent = availableStudents.find(s => s._id === studentId)
       if (addedStudent) {
@@ -207,7 +212,7 @@ const CourseDetail = () => {
           students: [...(prev.students || []), addedStudent]
         }))
       }
-      
+
       toast.success('Student added to course successfully')
     } catch (error) {
       console.error('Error adding student to course:', error)
@@ -220,23 +225,23 @@ const CourseDetail = () => {
     if (!window.confirm('Are you sure you want to remove this student from the course?')) {
       return
     }
-    
+
     try {
       await courseService.removeStudentFromCourse(id, studentId)
-      
+
       // Remove from enrolled students list
       setCourse(prev => ({
         ...prev,
         students: prev.students.filter(s => s._id !== studentId)
       }))
-      
+
       toast.success('Student removed from course successfully')
     } catch (error) {
       console.error('Error removing student from course:', error)
       toast.error('Failed to remove student from course')
     }
   }
-  
+
   // Handle course deletion
   const handleDeleteCourse = async () => {
     try {
@@ -250,7 +255,7 @@ const CourseDetail = () => {
       setLoading(false)
     }
   }
-  
+
   // Handle course unenrollment
   const handleUnenroll = async () => {
     try {
@@ -264,7 +269,7 @@ const CourseDetail = () => {
       setLoading(false)
     }
   }
-  
+
   if (loading) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -272,7 +277,7 @@ const CourseDetail = () => {
       </div>
     )
   }
-  
+
   if (!course) {
     return (
       <div className="text-center">
@@ -285,67 +290,50 @@ const CourseDetail = () => {
       </div>
     )
   }
-  
+
   return (
     <div className="space-y-6">
       {/* Navigation and actions bar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Button 
-            to="/courses" 
-            variant="ghost" 
+          <Button
+            to="/courses"
+            variant="ghost"
             size="sm"
             icon={<BiArrowBack className="h-5 w-5" />}
           >
             Back to Courses
           </Button>
         </div>
-        
+
         {isTeacher ? (
           <div className="flex items-center gap-2">
-            <Button 
-              to={`/courses/${id}/edit`} 
-              variant="outline" 
+            <Button
+              to={`/courses/${id}/edit`}
+              variant="outline"
               icon={<BiEdit className="h-5 w-5" />}
             >
               Edit Course
             </Button>
-            {!deleteConfirm ? (
-              <Button 
-                variant="danger" 
-                icon={<BiTrash className="h-5 w-5" />}
-                onClick={() => setDeleteConfirm(true)}
-              >
-                Delete
-              </Button>
-            ) : (
-              <>
-                <Button 
-                  variant="danger" 
-                  onClick={handleDeleteCourse}
-                >
-                  Confirm Delete
-                </Button>
-                <Button 
-                  variant="ghost" 
-                  onClick={() => setDeleteConfirm(false)}
-                >
-                  Cancel
-                </Button>
-              </>
-            )}
+            <Button
+              variant="danger"
+              icon={<BiTrash className="h-5 w-5" />}
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              Delete
+            </Button>
           </div>
         ) : (
-          <Button 
-            variant="danger" 
-            icon={<BiTrash className="h-5 w-5" />}
-            onClick={handleUnenroll}
+          <Button
+            variant="danger"
+            icon={<BiLogOut className="h-5 w-5" />}
+            onClick={() => setShowUnenrollDialog(true)}
           >
             Unenroll
           </Button>
         )}
       </div>
-      
+
       {/* Course header */}
       <div className="rounded-lg bg-gradient-to-r from-primary-600 to-secondary-600 p-6 text-white shadow-lg">
         <h1 className="text-3xl font-bold">{course.title}</h1>
@@ -357,17 +345,16 @@ const CourseDetail = () => {
           <span>Students: {course.studentsCount || 0}</span>
         </div>
       </div>
-      
+
       {/* Tabs */}
       <div className="border-b border-gray-200 dark:border-gray-700">
         <ul className="flex flex-wrap -mb-px">
           <li className="mr-2">
             <button
-              className={`inline-block p-4 border-b-2 rounded-t-lg ${
-                activeTab === 'overview'
-                  ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
-                  : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
-              }`}
+              className={`inline-block p-4 border-b-2 rounded-t-lg ${activeTab === 'overview'
+                ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
+                : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
+                }`}
               onClick={() => setActiveTab('overview')}
             >
               Overview
@@ -375,11 +362,10 @@ const CourseDetail = () => {
           </li>
           <li className="mr-2">
             <button
-              className={`inline-block p-4 border-b-2 rounded-t-lg ${
-                activeTab === 'sessions'
-                  ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
-                  : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
-              }`}
+              className={`inline-block p-4 border-b-2 rounded-t-lg ${activeTab === 'sessions'
+                ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
+                : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
+                }`}
               onClick={() => setActiveTab('sessions')}
             >
               Sessions
@@ -387,11 +373,10 @@ const CourseDetail = () => {
           </li>
           <li className="mr-2">
             <button
-              className={`inline-block p-4 border-b-2 rounded-t-lg ${
-                activeTab === 'assignments'
-                  ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
-                  : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
-              }`}
+              className={`inline-block p-4 border-b-2 rounded-t-lg ${activeTab === 'assignments'
+                ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
+                : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
+                }`}
               onClick={() => setActiveTab('assignments')}
             >
               Assignments
@@ -400,11 +385,10 @@ const CourseDetail = () => {
           {isTeacher && (
             <li className="mr-2">
               <button
-                className={`inline-block p-4 border-b-2 rounded-t-lg ${
-                  activeTab === 'students'
-                    ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
-                    : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
-                }`}
+                className={`inline-block p-4 border-b-2 rounded-t-lg ${activeTab === 'students'
+                  ? 'text-primary-600 border-primary-600 dark:text-primary-400 dark:border-primary-400'
+                  : 'border-transparent hover:text-gray-600 hover:border-gray-300 dark:hover:text-gray-300'
+                  }`}
                 onClick={() => setActiveTab('students')}
               >
                 Students
@@ -413,7 +397,7 @@ const CourseDetail = () => {
           )}
         </ul>
       </div>
-      
+
       {/* Tab content */}
       <div className="mt-6">
         {/* Overview tab */}
@@ -427,7 +411,7 @@ const CourseDetail = () => {
                 </p>
               </Card.Body>
             </Card>
-            
+
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {/* Sessions summary */}
               <Card hover className="overflow-hidden">
@@ -449,7 +433,7 @@ const CourseDetail = () => {
                   </Button>
                 </div>
               </Card>
-              
+
               {/* Assignments summary */}
               <Card hover className="overflow-hidden">
                 <div className="bg-gradient-to-r from-green-500 to-green-600 p-4 text-white">
@@ -470,7 +454,7 @@ const CourseDetail = () => {
                   </Button>
                 </div>
               </Card>
-              
+
               {/* Students summary */}
               <Card hover className="overflow-hidden">
                 <div className="bg-gradient-to-r from-purple-500 to-purple-600 p-4 text-white">
@@ -505,22 +489,22 @@ const CourseDetail = () => {
             </div>
           </div>
         )}
-        
+
         {/* Sessions tab */}
         {activeTab === 'sessions' && (
           <div className="space-y-4">
             {isTeacher && (
               <div className="flex justify-end">
-                <Button 
+                <Button
                   to={`/sessions/create?courseId=${id}`}
-                  variant="primary" 
+                  variant="primary"
                   icon={<BiPlus className="h-5 w-5" />}
                 >
                   Schedule New Session
                 </Button>
               </div>
             )}
-            
+
             {sessions.length === 0 ? (
               <Card>
                 <Card.Body className="py-6">
@@ -534,9 +518,9 @@ const CourseDetail = () => {
                     </p>
                     {isTeacher && (
                       <div className="mt-6">
-                        <Button 
+                        <Button
                           to={`/sessions/create?courseId=${id}`}
-                          variant="primary" 
+                          variant="primary"
                           icon={<BiPlus className="h-5 w-5" />}
                         >
                           Schedule Session
@@ -577,9 +561,9 @@ const CourseDetail = () => {
                                 </span>
                                 {isTeacher && (
                                   <div className="flex space-x-2">
-                                    <Button 
+                                    <Button
                                       to={`/sessions/edit/${session._id}`}
-                                      variant="ghost" 
+                                      variant="ghost"
                                       size="sm"
                                       icon={<BiEdit className="h-4 w-4" />}
                                       onClick={(e) => e.stopPropagation()}
@@ -598,7 +582,7 @@ const CourseDetail = () => {
                     )}
                   </div>
                 </div>
-                
+
                 {/* Past sessions */}
                 <div className="mt-6">
                   <h3 className="mb-2 text-lg font-medium text-gray-900 dark:text-white">
@@ -640,7 +624,7 @@ const CourseDetail = () => {
             )}
           </div>
         )}
-        
+
         {/* Assignments tab */}
         {activeTab === 'assignments' && (
           <div className="space-y-4">
@@ -656,7 +640,7 @@ const CourseDetail = () => {
                 </Button>
               )}
             </div>
-            
+
             {assignments.length > 0 ? (
               <div className="space-y-4">
                 {assignments.map(assignment => (
@@ -718,7 +702,7 @@ const CourseDetail = () => {
             )}
           </div>
         )}
-        
+
         {/* Students tab (teacher only) */}
         {isTeacher && activeTab === 'students' && (
           <div className="space-y-4">
@@ -741,7 +725,7 @@ const CourseDetail = () => {
                 </Button>
               </div>
             </div>
-            
+
             <div className="mb-4">
               <Input
                 id="studentSearch"
@@ -753,7 +737,7 @@ const CourseDetail = () => {
                 icon={<BiSearch className="h-5 w-5 text-gray-400" />}
               />
             </div>
-            
+
             <div className="mb-4 flex flex-wrap gap-2">
               <Button
                 variant={studentFilter === 'all' ? 'primary' : 'outline'}
@@ -783,7 +767,7 @@ const CourseDetail = () => {
                 </Button>
               ))}
             </div>
-            
+
             {(course.students && filteredStudents.length > 0) ? (
               <Card>
                 <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
@@ -853,7 +837,7 @@ const CourseDetail = () => {
                 </p>
               </Card>
             )}
-            
+
             {/* Add Student Modal */}
             {showAddStudentModal && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
@@ -866,9 +850,9 @@ const CourseDetail = () => {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                     </svg>
                   </button>
-                  
+
                   <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Add Students</h3>
-                  
+
                   <div className="space-y-4">
                     <Input
                       id="studentSearchModal"
@@ -878,7 +862,7 @@ const CourseDetail = () => {
                       onChange={(e) => setAvailableStudentSearchTerm(e.target.value)}
                       className="w-full"
                     />
-                    
+
                     <div className="mb-2 flex flex-wrap gap-2">
                       <Button
                         variant={availableStudentFilter === 'all' ? 'primary' : 'outline'}
@@ -908,7 +892,7 @@ const CourseDetail = () => {
                         </Button>
                       ))}
                     </div>
-                    
+
                     {loadingAvailableStudents ? (
                       <div className="flex items-center justify-center py-4">
                         <Spinner size="md" />
@@ -916,8 +900,8 @@ const CourseDetail = () => {
                     ) : filteredAvailableStudents.length > 0 ? (
                       <div className="max-h-60 overflow-y-auto">
                         {filteredAvailableStudents.map(student => (
-                          <div 
-                            key={student._id} 
+                          <div
+                            key={student._id}
                             className="flex items-center justify-between p-2 border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"
                           >
                             <div className="flex items-center">
@@ -950,7 +934,7 @@ const CourseDetail = () => {
                         No students found.
                       </div>
                     )}
-                    
+
                     <div className="flex justify-end mt-4">
                       <Button
                         variant="ghost"
@@ -966,6 +950,31 @@ const CourseDetail = () => {
           </div>
         )}
       </div>
+
+      {/* Confirmation Dialogs */}
+      <ConfirmDialog
+        isOpen={showDeleteDialog}
+        onClose={() => setShowDeleteDialog(false)}
+        onConfirm={handleDeleteCourse}
+        title="Delete Course?"
+        message="Are you sure you want to delete this course? This action cannot be undone and will remove all associated sessions, assignments, and student enrollments."
+        confirmText="Delete Course"
+        cancelText="Cancel"
+        variant="danger"
+        icon={BiTrash}
+      />
+
+      <ConfirmDialog
+        isOpen={showUnenrollDialog}
+        onClose={() => setShowUnenrollDialog(false)}
+        onConfirm={handleUnenroll}
+        title="Unenroll from Course?"
+        message="Are you sure you want to unenroll from this course? You will lose access to all course materials and your progress will be removed."
+        confirmText="Unenroll"
+        cancelText="Cancel"
+        variant="danger"
+        icon={BiLogOut}
+      />
     </div>
   )
 }

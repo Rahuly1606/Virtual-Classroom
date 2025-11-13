@@ -37,7 +37,7 @@ export const registerUser = async (req, res, next) => {
       if (!user.isEmailVerified) {
         const otp = generateOTP(user.email);
         otpForDev = otp;
-        
+
         try {
           const emailResult = await sendOtpEmail(user.email, otp);
           console.log('Registration email result:', emailResult);
@@ -60,7 +60,7 @@ export const registerUser = async (req, res, next) => {
           token,
         }
       };
-      
+
       // In development mode, include the OTP for easier testing
       if (process.env.NODE_ENV === 'development' && otpForDev) {
         console.log(`Development mode: Registration OTP for ${user.email} is: ${otpForDev}`);
@@ -100,12 +100,12 @@ export const sendVerificationOTP = async (req, res, next) => {
     // Generate OTP
     const otp = generateOTP(user.email);
     console.log(`Generated OTP for ${user.email}: ${otp}`);
-    
+
     try {
       // Send OTP
       const emailResult = await sendOtpEmail(user.email, otp);
       console.log('Email send result:', emailResult);
-      
+
       // Check if we have a mock success in development mode
       if (emailResult.success === true && process.env.NODE_ENV === 'development') {
         console.log(`Development mode: OTP for ${user.email} is: ${otp}`);
@@ -122,7 +122,7 @@ export const sendVerificationOTP = async (req, res, next) => {
       }
     } catch (emailError) {
       console.error('Failed to send OTP email:', emailError);
-      
+
       // Always return success in development mode for testing
       if (process.env.NODE_ENV === 'development') {
         console.log(`Development mode: The OTP for ${user.email} is: ${otp}`);
@@ -149,11 +149,11 @@ export const sendVerificationOTP = async (req, res, next) => {
 export const verifyEmail = async (req, res, next) => {
   try {
     const { otp } = req.body;
-    
+
     if (!otp) {
       throw new ApiError('OTP is required', 400);
     }
-    
+
     const user = await User.findById(req.user._id);
 
     if (!user) {
@@ -173,17 +173,17 @@ export const verifyEmail = async (req, res, next) => {
 
     // Verify OTP
     const isValidOTP = verifyOTP(user.email, otp);
-    
+
     if (!isValidOTP) {
       // Log OTP verification attempt for debugging
       console.log(`OTP verification failed for user ${user.email}. Provided OTP: ${otp}`);
-      
+
       // Check if we're in development mode and should bypass verification
       if (process.env.NODE_ENV === 'development') {
         console.log('Development mode: Bypassing OTP verification and marking email as verified');
         user.isEmailVerified = true;
         await user.save();
-        
+
         return res.status(200).json({
           success: true,
           message: 'Development mode: Email verified successfully (OTP validation bypassed)',
@@ -192,7 +192,7 @@ export const verifyEmail = async (req, res, next) => {
           },
         });
       }
-      
+
       throw new ApiError('Invalid or expired OTP', 400);
     }
 
@@ -479,7 +479,7 @@ export const getUserById = async (req, res, next) => {
 export const sendVerificationOTPPublic = async (req, res, next) => {
   try {
     const { email } = req.body;
-    
+
     if (!email) {
       throw new ApiError('Email is required', 400);
     }
@@ -490,33 +490,30 @@ export const sendVerificationOTPPublic = async (req, res, next) => {
       throw new ApiError('Invalid email format', 400);
     }
 
-    // Check if user with this email exists (optional)
+    // Check if user with this email already exists and is verified
     const existingUser = await User.findOne({ email });
-    
-    // If user exists and their email is already verified, return success
+
+    // If user exists and their email is already verified, inform them
     if (existingUser && existingUser.isEmailVerified) {
-      return res.status(200).json({
-        success: true,
-        message: 'Email is already verified',
-        data: {
-          isEmailVerified: true
-        }
-      });
+      throw new ApiError('A user with this email already exists', 400);
     }
 
-    // Generate OTP
+    // If user exists but email is not verified, allow them to get a new OTP
+    // This handles cases where user started registration but didn't complete it
+
+    // Generate OTP (works for both new and existing unverified users)
     const otp = generateOTP(email);
     console.log(`Generated public OTP for ${email}: ${otp}`);
-    
+
     try {
       // Send OTP
       const emailResult = await sendOtpEmail(email, otp);
       console.log('Public email send result:', emailResult);
-      
+
       // Check if we have a mock success in development mode
       if (emailResult.success === true && process.env.NODE_ENV === 'development') {
         console.log(`Development mode: Public OTP for ${email} is: ${otp}`);
-        
+
         res.status(200).json({
           success: true,
           message: 'OTP sent successfully to your email',
@@ -530,11 +527,11 @@ export const sendVerificationOTPPublic = async (req, res, next) => {
       }
     } catch (emailError) {
       console.error('Failed to send public OTP email:', emailError);
-      
+
       // Always return success in development mode for testing
       if (process.env.NODE_ENV === 'development') {
         console.log(`Development mode: The public OTP for ${email} is: ${otp}`);
-        
+
         res.status(200).json({
           success: true,
           message: 'Development mode: OTP generated but email failed. Check server logs for OTP.',
@@ -558,41 +555,22 @@ export const sendVerificationOTPPublic = async (req, res, next) => {
 export const verifyEmailPublic = async (req, res, next) => {
   try {
     const { email, otp } = req.body;
-    
+
     if (!email || !otp) {
       throw new ApiError('Email and OTP are required', 400);
     }
 
-    // Check if user with this email exists
-    const existingUser = await User.findOne({ email });
-    if (!existingUser) {
-      throw new ApiError('User with this email not found', 404);
-    }
-
-    // Check if email is already verified
-    if (existingUser.isEmailVerified) {
-      return res.status(200).json({
-        success: true,
-        message: 'Email is already verified',
-        data: {
-          isEmailVerified: true
-        }
-      });
-    }
-
-    // Verify OTP
+    // Verify OTP against the OTP service (no user record needed)
     const isValidOTP = verifyOTP(email, otp);
-    
+
     if (!isValidOTP) {
       // Log OTP verification attempt
       console.log(`Public OTP verification failed for ${email}. Provided OTP: ${otp}`);
-      
+
       // Development mode bypass
       if (process.env.NODE_ENV === 'development') {
         console.log('Development mode: Bypassing public OTP verification');
-        existingUser.isEmailVerified = true;
-        await existingUser.save();
-        
+
         return res.status(200).json({
           success: true,
           message: 'Development mode: Email verified successfully (OTP validation bypassed)',
@@ -601,14 +579,13 @@ export const verifyEmailPublic = async (req, res, next) => {
           },
         });
       }
-      
+
       throw new ApiError('Invalid or expired OTP', 400);
     }
 
-    // Update user's verification status
-    existingUser.isEmailVerified = true;
-    await existingUser.save();
-
+    // OTP is valid - return success
+    // Note: We don't update any user record here because the user hasn't been created yet
+    // The actual user will be created with isEmailVerified: true during registration
     res.status(200).json({
       success: true,
       message: 'Email verified successfully',
@@ -630,7 +607,7 @@ export const verifyEmailPublic = async (req, res, next) => {
 export const sendPasswordResetOTP = async (req, res, next) => {
   try {
     const { email } = req.body;
-    
+
     if (!email) {
       throw new ApiError('Email is required', 400);
     }
@@ -662,7 +639,7 @@ export const sendPasswordResetOTP = async (req, res, next) => {
 export const verifyOTPAndResetPassword = async (req, res, next) => {
   try {
     const { email, otp, newPassword } = req.body;
-    
+
     if (!email || !otp || !newPassword) {
       throw new ApiError('Email, OTP, and new password are required', 400);
     }
